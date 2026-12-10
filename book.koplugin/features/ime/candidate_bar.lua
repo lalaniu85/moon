@@ -541,7 +541,7 @@ local function startLookup(keyboard, code)
             local script = require("utils.settings").get("features.ime").ime_script
             if type(words) ~= "table" or #words == 0 then
                 words = { code }
-            elseif script ~= "keep" then
+            elseif script ~= "keep" and not profile.keep_script then -- [Julia patch] 日语不转简繁
                 words = require("features.ime.script").convertWords(words, script)
             end
             Bar.lookup.pages = makePages(words)

@@ -294,7 +294,7 @@ function P.imeDictPath(id)
     if id == "pinyin" then
         return P.root() .. "/dictionary.sqlite3"
     end
-    if id ~= "wubi" and id ~= "cangjie" and id ~= "zhuyin" then
+    if id ~= "wubi" and id ~= "cangjie" and id ~= "zhuyin" and id ~= "japanese" then -- [Julia patch] japanese
         error("imeDictPath: unsupported input method " .. tostring(id))
     end
     return P.root() .. "/dictionary-" .. id .. ".sqlite3"

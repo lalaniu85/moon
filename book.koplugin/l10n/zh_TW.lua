@@ -881,6 +881,8 @@ return {
     ["没有这本书"] = "沒有這本書",
     ["法语"] = "法語",
     ["注音"] = "注音",
+    ["日语（罗马字）"] = "日語（羅馬字）", -- [Julia patch]
+    ["日语词库请手动放入 koreader/.moon/dictionary-japanese.sqlite3"] = "日語詞庫請手動放入 koreader/.moon/dictionary-japanese.sqlite3", -- [Julia patch]
     ["测试"] = "測試",
     ["测试失败：%1"] = "測試失敗：%1",
     ["测试连接"] = "測試連線",

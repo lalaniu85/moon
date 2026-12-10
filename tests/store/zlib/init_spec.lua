@@ -41,7 +41,12 @@ package.preload["store.zlib.client"] = function()
     return { new = function() return fake end }
 end
 package.preload["utils.settings"] = function()
-    return { getSource = function() return {} end }
+    -- [Julia patch] 记住上次选的 chip 节点要能读回来
+    local zlib_cfg = {}
+    return {
+        getSource = function() return zlib_cfg end,
+        saveSource = function(_, cfg) zlib_cfg = cfg end,
+    }
 end
 package.preload["utils.paths"] = function()
     return {
@@ -85,12 +90,28 @@ do
     Assert.is_nil(fake.search[5].extension)
 end
 
+-- [Julia patch] 关键词搜索沿用上次浏览选的语言 / 格式（上面最后选的是 popular:-:-，即不限）
 Zlib:listStoreAsync({ search = "lua", page = 3, page_size = 8 }, function(v) result = v end)
 Assert.eq(fake.search[1], "lua")
 Assert.eq(fake.search[2], 3)
 Assert.eq(fake.search[3], 8)
 Assert.is_nil(fake.search[4])
+Assert.is_nil(fake.search[5].extension)
 Assert.eq(result.count, 7)
+-- 搜索带了节点：按节点筛选，结果带回语言、格式两行 chip（不含排序），节点被记住
+Zlib:listStoreAsync({ search = "lua", node = "popular:japanese:epub" }, function(v) result = v end)
+Assert.eq(fake.search[4], "japanese")
+Assert.eq(fake.search[5].extension, "epub")
+Assert.len(result.groups, 2)
+Assert.eq(result.groups[1].active, "popular:japanese:epub")
+Assert.eq(result.groups[2].chips[1].id, "popular:japanese:-")
+Zlib:listStoreAsync({ search = "lua" }, function(v) result = v end)
+Assert.eq(fake.search[4], "japanese")
+do
+    local res
+    Zlib:browseAsync({ limit = 1 }, function(v) res = v end)
+    Assert.eq(res.groups[1].active, "popular:japanese:epub")
+end
 
 GetText.current_lang = "zh_TW"
 Zlib:listStoreAsync({}, function(v) result = v end)

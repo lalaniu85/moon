@@ -125,6 +125,11 @@ end
 ---@return CancelHandle|nil 离线时已经回调失败，没有在途请求
 function IME.downloadDict(cb, on_progress)
     cb = cb or function() end
+    -- [Julia patch] 日语词库月读没有提供下载，要手动放进 koreader/.moon/
+    if Registry.current().dictionary == "japanese" then
+        cb(false, _("日语词库请手动放入 koreader/.moon/dictionary-japanese.sqlite3"))
+        return
+    end
     if not require("ui/network/manager"):isConnected() then
         cb(false, _("网络不可用，请先连接 Wi-Fi"))
         return

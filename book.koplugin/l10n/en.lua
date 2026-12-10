@@ -881,6 +881,8 @@ return {
     ["没有这本书"] = "Book not found",
     ["法语"] = "French",
     ["注音"] = "Zhuyin",
+    ["日语（罗马字）"] = "Japanese (Romaji)", -- [Julia patch]
+    ["日语词库请手动放入 koreader/.moon/dictionary-japanese.sqlite3"] = "Put the Japanese dictionary at koreader/.moon/dictionary-japanese.sqlite3 manually", -- [Julia patch]
     ["测试"] = "Test",
     ["测试失败：%1"] = "Test failed: %1",
     ["测试连接"] = "Test connection",

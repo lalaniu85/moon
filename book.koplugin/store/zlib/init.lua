@@ -71,8 +71,20 @@ function Zlib:listStoreAsync(opts, cb)
     opts = opts or {}
     local api = client()
     local query = opts.search or ""
-    local language = query == "" and storeLanguage() or nil
-    if query ~= "" or language then
+    -- [Julia patch] 关键词搜索也按书城 chip 选的语言 / 格式筛选，并把语言、格式两行 chip 带回去显示
+    if query ~= "" then
+        local order, language, format = Zlib.parseNode(opts.node)
+        local groups = Zlib.searchGroups(order, language, format)
+        local filters = { extension = format ~= "-" and format or nil }
+        return api:searchAsync(query, opts.page or 1, opts.page_size or 12, function(wire, err)
+            if not wire then cb(nil, err); return end
+            local res = Mapper.list(wire)
+            res.groups = groups
+            cb(res)
+        end, language ~= "-" and language or nil, filters)
+    end
+    local language = storeLanguage()
+    if language then
         return api:searchAsync(query, opts.page or 1, opts.page_size or 12, function(wire, err)
             if wire then cb(Mapper.list(wire)) else cb(nil, err) end
         end, language)
@@ -96,15 +108,56 @@ local BROWSE_LANGUAGES = {
 }
 local BROWSE_FORMATS = {
     { "-", _("全部") }, { "epub", "EPUB" }, { "mobi", "MOBI" }, { "azw3", "AZW3" }, { "pdf", "PDF" }, { "txt", "TXT" },
+    { "fb2", "FB2" }, { "djvu", "DJVU" }, -- [Julia patch]
 }
+-- [Julia patch] 解析 chip 节点「排序:语言:格式」；没给就用上次选的（存在 zlib 设置 last_node），
+-- 再没有才按界面语言。选过的节点记下来，下次打开书城、搜索都沿用。
+function Zlib.parseNode(node)
+    local Settings = require("utils.settings")
+    local cfg = Settings.getSource("zlib")
+    local order, language, format = (node or ""):match("^([%w-]+):([%w -]+):([%w-]+)$")
+    if order then
+        local joined = order .. ":" .. language .. ":" .. format
+        if cfg.last_node ~= joined then
+            cfg.last_node = joined
+            pcall(Settings.saveSource, "zlib", cfg)
+        end
+        return order, language, format
+    end
+    order, language, format = (cfg.last_node or ""):match("^([%w-]+):([%w -]+):([%w-]+)$")
+    if order then return order, language, format end
+    return "popular", storeLanguage() or "-", "-"
+end
+
+--- [Julia patch] chip 行；slots 指定要哪几行（1 排序 / 2 语言 / 3 格式）。
+local function chipGroups(order, language, format, slots)
+    local node = order .. ":" .. language .. ":" .. format
+    local rows = { BROWSE_ORDERS, BROWSE_LANGUAGES, BROWSE_FORMATS }
+    local groups = {}
+    for _i, slot in ipairs(slots) do
+        local out = {}
+        for _idx, row in ipairs(rows[slot]) do
+            local key = { order, language, format }
+            key[slot] = row[1]
+            out[#out + 1] = { id = table.concat(key, ":"), title = row[2] }
+        end
+        groups[#groups + 1] = Browse.group(out, node)
+    end
+    return groups
+end
+
+--- [Julia patch] 搜索结果页只显示语言、格式两行（排序对关键词搜索没意义）。
+function Zlib.searchGroups(order, language, format)
+    return chipGroups(order, language, format, { 2, 3 })
+end
+
 
 --- 书城浏览：排序 / 语言 / 格式三行 chip，空关键词搜索即榜单；节点是「排序:语言:格式」，"-" 表示不限。
 ---@param opts { node?: string, limit?: integer }
 ---@param cb fun(res: { data: Book[], groups: StoreChipGroup[] }|nil, err: string|nil)
 ---@return { cancel: fun() }
 function Zlib:browseAsync(opts, cb)
-    local order, language, format = (opts.node or ""):match("^([%w-]+):([%w -]+):([%w-]+)$")
-    if not order then order, language, format = "popular", storeLanguage() or "-", "-" end
+    local order, language, format = Zlib.parseNode(opts.node)
     local node = order .. ":" .. language .. ":" .. format
     --- 只换 slot 位的值，其余沿用当前节点。
     local function chips(rows, slot)

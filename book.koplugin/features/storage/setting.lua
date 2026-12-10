@@ -152,6 +152,7 @@ end
 
 local DICT_NAME = {
     pinyin = _("拼音"), wubi = _("五笔"), cangjie = _("仓颉"), zhuyin = _("注音"),
+    japanese = _("日语"), -- [Julia patch]
 }
 
 ---@param id string
@@ -261,7 +262,7 @@ local function deleteItem(kind, key, done)
         return
     end
     if kind == "dict" then
-        local known = key == "pinyin" or key == "wubi" or key == "cangjie" or key == "zhuyin"
+        local known = key == "pinyin" or key == "wubi" or key == "cangjie" or key == "zhuyin" or key == "japanese" -- [Julia patch]
         if known then require("features.ime.registry").reset(key) end
         local path = key == "pinyin" and Paths.root() .. "/dictionary.sqlite3"
             or Paths.root() .. "/dictionary-" .. key .. ".sqlite3"

@@ -120,9 +120,17 @@ local METHODS = {
         labels = ZHUYIN,
         mapKey = function(key) return mappedKey(ZHUYIN, key) end,
     },
+    -- [Julia patch] 日语：打罗马字，候选是汉字词 / 平假名 / 片假名；字形不做简繁转换
+    japanese = {
+        id = "japanese",
+        dictionary = "japanese",
+        label = _("日语（罗马字）"),
+        keep_script = true,
+        mapKey = letterKey,
+    },
 }
 
-local ORDER = { "pinyin", "t9", "xiaohe", "wubi", "cangjie", "quick", "zhuyin" }
+local ORDER = { "pinyin", "t9", "xiaohe", "wubi", "cangjie", "quick", "zhuyin", "japanese" }
 
 local M = {}
 

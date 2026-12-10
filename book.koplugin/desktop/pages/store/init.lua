@@ -122,7 +122,12 @@ end
 --- 工具条下要画的 chip 分组；搜索中不显示。
 ---@return table[]
 function Store:chipGroups()
-    return not self.search and self.groups or {}
+    -- [Julia patch] Z站搜索时也显示语言 / 格式 chip
+    if self.search then
+        local p = self:provider()
+        return (p and p.id == "zlib") and self.groups or {}
+    end
+    return self.groups or {}
 end
 
 --- 设置开启且不是混合模式时，把书城来源改成当前书源。
@@ -327,7 +332,10 @@ end
 ---@param query string|nil
 function Store:applySearch(query)
     self.search = query and query ~= "" and query or nil
-    self.trail, self.node = {}, nil
+    -- [Julia patch] Z站搜索沿用当前选的语言 / 格式
+    local p = self:provider()
+    self.trail = {}
+    if not (p and p.id == "zlib") then self.node = nil end
     self:browse()
 end
 
@@ -415,7 +423,7 @@ function Store:fetch(continuation)
             fail(err or _("加载失败"))
             return
         end
-        if browsing then self.groups = res.groups end
+        if browsing or res.groups then self.groups = res.groups end -- [Julia patch]
         local books = {}
         for i = 1, math.min(#(res.data or {}), MAX_RESULTS) do
             books[#books + 1] = res.data[i]
@@ -445,6 +453,7 @@ function Store:fetch(continuation)
             page = 1,
             page_size = MAX_RESULTS,
             search = search,
+            node = self.node, -- [Julia patch]
             feed = top and top.feed,
             continuation = continuation,
         }, onResult)
