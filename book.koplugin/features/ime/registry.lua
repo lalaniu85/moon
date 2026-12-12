@@ -130,7 +130,8 @@ local METHODS = {
     },
 }
 
-local ORDER = { "pinyin", "t9", "xiaohe", "wubi", "cangjie", "quick", "zhuyin", "japanese" }
+-- [Julia patch] 只留拼音和日语；其余方法定义还在，要用时加回这里
+local ORDER = { "pinyin", "japanese" }
 
 local M = {}
 
