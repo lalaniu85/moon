@@ -243,6 +243,8 @@ ui.doc_settings.data.highlight_color = "red"
 ui.doc_settings.data.text_lang = "zh-Hans"
 ui.doc_settings.data.preferred_dictionaries = { ["a"] = "b" }
 ui.doc_settings.data.wikipedia_language = "zh"
+ui.doc_settings.data.custombg_day = "纸张.png" -- [Julia patch] custombg
+ui.doc_settings.data.fs_lines_enabled = true
 Assert.is_true(ReaderPrefs.captureAndSave(ui, identity))
 Assert.is_true(type(saved_payload) == "string" and #saved_payload > 0)
 
@@ -279,6 +281,8 @@ Assert.eq(fresh.data.highlight_color, "red")
 Assert.eq(fresh.data.text_lang, "zh-Hans")
 Assert.eq(fresh.data.preferred_dictionaries.a, "b")
 Assert.eq(fresh.data.wikipedia_language, "zh")
+Assert.eq(fresh.data.custombg_day, "纸张.png", "custombg 阅读背景跟着全书走")
+Assert.is_true(fresh.data.fs_lines_enabled, "custombg 线条跟着全书走")
 Assert.is_nil(fresh.data.style_tweaks_enabled)
 Assert.eq(fresh.data.copt_font_base_weight, 0.5)
 Assert.eq(fresh.data.copt_h_page_margins[1], 40)

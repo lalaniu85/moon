@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "folders": { "comic": "漫画", "ja": "日语", "en": "英语", "zh": "中文" },
+  "comic_sites": ["kox", "mox", "kmoe", "vol.moe"],
+  "comic_exts": ["cbz", "cbt"],
+  "ai_category": true,
+  "categories": ["国内小说", "外国文学", "推理悬疑", "科幻奇幻", "网络小说", "言情耽美",
+    "个人成长", "社科", "历史", "哲学", "经济商业", "女性主义", "散文随笔", "育儿", "语言学习"]
+}

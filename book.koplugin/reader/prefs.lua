@@ -38,6 +38,13 @@ local DOC_KEYS = {
     "highlight_drawer", "highlight_color",
     "text_lang", "hyphenation", "floating_punctuation", "font_family_fonts", "css",
     "preferred_dictionaries", "disabled_dicts", "wikipedia_language", "toc_ticks_ignored_levels",
+    -- [Julia patch] custombg：custombg.koplugin 存在每本书 sidecar 里的阅读背景（白天 / 黑夜）和线条设置
+    "custombg_day", "custombg_night",
+    "fs_lines_enabled", "fs_lines_direction", "fs_lines_v_font_enable", "fs_lines_v_font_family",
+    "fs_lines_offset_y", "fs_lines_show_top", "fs_lines_dashed", "fs_lines_color_depth", "fs_lines_dash_len",
+    "fs_lines_mode", "fs_lines_width_ratio", "fs_lines_extend", "fs_lines_gap_threshold", "fs_lines_skip_titles",
+    "fs_lines_title_threshold", "fs_lines_wave_mode", "fs_style_dash_dot", "fs_style_heart_dash",
+    "fs_style_double_solid", "fs_style_double_dash", "fs_double_gap",
 }
 
 --- native_font.lua 为渲染字体选项塞进 configurable 的临时键，不属于排版偏好。

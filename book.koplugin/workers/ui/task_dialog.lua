@@ -174,6 +174,14 @@ function TaskDialog.start(spec)
         TaskDialog.rejected(reason, spec)
         return
     end
+    -- [Julia patch] background：调用方标了 background 的任务不弹进度窗，直接在后台跑
+    if spec.background then
+        if not task.done then
+            Toast:new{ text = T("「%1」已在后台缓存，可在顶栏查看进度", spec.title or TaskDialog.label(spec.kind)),
+                timeout = 2 }:show()
+        end
+        return
+    end
     TaskDialog.follow(task)
 end
 

@@ -120,6 +120,7 @@ function Detail:downloadBook()
         key = cacheKey(book),
         kind = "cache",
         title = book.title or book.stable_id,
+        background = true, -- [Julia patch] background：整本下载（WebDAV 等）直接后台跑
         on_done = function(result)
             Toast:new{ text = result.ok and _("下载完成") or (result.err or _("下载失败")), timeout = 3 }:show()
             if not result.ok then return end

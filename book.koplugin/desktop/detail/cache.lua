@@ -141,6 +141,7 @@ function Cache.cacheAll(book, fallback_source, range, with_reviews)
         key = Cache.key(book),
         kind = "cache",
         title = book.title or book.stable_id,
+        background = true, -- [Julia patch] background：缓存章节（书 / 漫画）直接后台跑
         restartable = true,
         -- 已落盘章节重试时自动跳过，只重试服务端限流（425）与分片校验失败。
         retryable = function(result)

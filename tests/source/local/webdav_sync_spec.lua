@@ -2415,3 +2415,193 @@ do
     Assert.eq(body.author, "忘语")
     books = {}
 end
+
+-- [Julia patch] 自动归类：书城导入按语言 / 漫画进子目录；本地书库根目录新书上传前挪进子目录；AI 写分类。
+do
+    local AutoSortCfg = Paths.root() .. "/autosort.json"
+    Paths.ensureDir(Paths.root())
+    os.remove(Paths.root() .. "/autosort-reorganize") -- 上次跑测试中断留下的标记
+    local f = assert(io.open(AutoSortCfg, "wb"))
+    f:write("{}")
+    f:close()
+    local asked = {}
+    package.loaded["ai"] = {
+        isConfigured = function() return true end,
+        jsonExtract = function(messages, _opts, cb)
+            asked[#asked + 1] = messages[2].content
+            local title = messages[2].content:match("书名：([^\n]*)")
+            cb({ category = title == "三体" and "科幻奇幻" or "不在清单里" })
+        end,
+    }
+    local net_module = package.loaded["ui/network/manager"]
+    package.loaded["ui/network/manager"] = { isConnected = function() return true end }
+
+    local function temp(name, data)
+        local p = require("support.config").dir() .. "/autosort-" .. name
+        local out = assert(io.open(p, "wb"))
+        out:write(data)
+        out:close()
+        return p
+    end
+    local dav = fakeDav()
+    local c = client(dav)
+    for _, case in ipairs({
+        { "三体.epub", "中文/三体.epub" },
+        { "ノルウェイの森.epub", "日语/ノルウェイの森.epub" },
+        { "Dune.epub", "英语/Dune.epub" },
+        { "[Kox][海贼王]卷01.epub", "漫画/海贼王/[Kox][海贼王]卷01.epub" },
+        { "12345.epub", "12345.epub" },
+    }) do
+        local ok, err, sid
+        c:importWebdavAsync(temp(case[1], case[1]), case[1], function(v, e, s) ok, err, sid = v, e, s end)
+        Stubs.flush()
+        Assert.is_true(ok, err)
+        Assert.eq(sid, "webdav://" .. case[2], "导入进子目录：" .. case[1])
+        Assert.eq(dav.files[ROOT .. "/" .. case[2]].data, case[1])
+        Assert.not_nil(remoteEntries(dav)[case[2]], "书目条目用子目录路径")
+    end
+    Assert.eq(books["webdav://中文/三体.epub"].category, "科幻奇幻", "AI 分类写进书架")
+    Assert.eq(remoteEntries(dav)["中文/三体.epub"].favorite, "科幻奇幻", "AI 分类推进书目 favorite")
+    Assert.is_nil(books["webdav://英语/Dune.epub"].category, "AI 回清单外的分类 = 不分")
+    Assert.eq(books["webdav://英语/Dune.epub"].sync_status, 1, "没分类的不留脏")
+    Assert.is_true(asked[1]:find("科幻奇幻", 1, true) ~= nil, "提示词带分类清单")
+
+    -- 同子目录同名：加 (2)
+    local ok, err, sid
+    c:importWebdavAsync(temp("dup", "again"), "三体.epub", function(v, e, s) ok, err, sid = v, e, s end)
+    Stubs.flush()
+    Assert.eq(sid, "webdav://中文/三体 (2).epub", "子目录里重名加序号")
+
+    -- 本地书库根目录的新书：上传前挪进子目录（连 .sdr 一起）；已登记的、子目录里的不动。
+    local L = require("support.config").dir() .. "/webdav-autosort-local"
+    os.execute("rm -rf '" .. L .. "'")
+    Paths.ensureDir(L .. "/新书.sdr")
+    Paths.ensureDir(L .. "/英语")
+    for rel, data in pairs({ ["新书.epub"] = "n", ["Old Known.epub"] = "k", ["英语/Kept.epub"] = "e" }) do
+        local out = assert(io.open(L .. "/" .. rel, "wb"))
+        out:write(data)
+        out:close()
+    end
+    books[L .. "/Old Known.epub"] = { stable_id = L .. "/Old Known.epub", path = L .. "/Old Known.epub",
+        deleted = 0, sync_status = 0 }
+    local dav2 = fakeDav()
+    putSync(dav2, {})
+    local c2 = Client.new({ webdav_url = "https://dav.example", path = L })
+    c2.dav = dav2
+    Assert.is_true(refresh(c2))
+    Assert.eq(readFile(L .. "/中文/新书.epub"), "n", "根目录新书挪进中文")
+    Assert.is_nil(readFile(L .. "/新书.epub"))
+    Assert.eq(require("libs/libkoreader-lfs").attributes(L .. "/中文/新书.sdr", "mode"), "directory", ".sdr 跟着挪")
+    Assert.eq(dav2.files[ROOT .. "/中文/新书.epub"].data, "n", "上传到子目录路径")
+    Assert.eq(readFile(L .. "/Old Known.epub"), "k", "已登记的根目录书不动")
+    Assert.eq(dav2.files[ROOT .. "/英语/Kept.epub"].data, "e", "子目录里的书原样上传")
+
+    -- 配置文件删掉 = 原版行为
+    os.remove(AutoSortCfg)
+    c:importWebdavAsync(temp("plain", "p"), "原样.epub", function(v, e, s) ok, err, sid = v, e, s end)
+    Stubs.flush()
+    Assert.eq(sid, "webdav://原样.epub", "没有 autosort.json 不归类")
+
+    package.loaded["ai"] = nil
+    package.loaded["ui/network/manager"] = net_module
+    books = {}
+end
+
+-- [Julia patch] 存量整理：长按刷新后按标记文件执行。plan 只出清单；apply 挪 NAS 文件、改书目、挪本地副本和 .sdr、换身份，
+-- AI 重分清单外的旧分类（分不出就清空）。
+do
+    local Root = Paths.root()
+    local function writeAt(p, data)
+        Paths.ensureDir(p:match("(.+)/[^/]+$"))
+        local out = assert(io.open(p, "wb"))
+        out:write(data)
+        out:close()
+    end
+    writeAt(Root .. "/autosort.json", "{}")
+    package.loaded["ai"] = {
+        isConfigured = function() return true end,
+        jsonExtract = function(messages, _opts, cb)
+            local title = messages[2].content:match("书名：([^\n]*)")
+            cb({ category = title == "三体" and "科幻奇幻" or "" })
+        end,
+    }
+    local net_module = package.loaded["ui/network/manager"]
+    package.loaded["ui/network/manager"] = { isConnected = function() return true end }
+
+    local L = require("support.config").dir() .. "/webdav-reorg"
+    os.execute("rm -rf '" .. L .. "'")
+    local dav = fakeDav()
+    function dav:moveAsync(from, to, cb)
+        self.calls[#self.calls + 1] = "MOVE " .. from .. " " .. to
+        if self.files[to] then return cb(nil, "HTTP 412", 412) end
+        if not self.files[from] then return cb(nil, "HTTP 404", 404) end
+        self.files[to], self.files[from] = self.files[from], nil
+        cb(true)
+    end
+    for rel, data in pairs({ ["三体.epub"] = "a", ["精排/活着.epub"] = "b", ["英语/Dune.epub"] = "c",
+        ["bl/Old Man.epub"] = "d", ["123.epub"] = "e" }) do
+        dav:put(ROOT .. "/" .. rel, data)
+    end
+    putSync(dav, {
+        { filename = "三体.epub", bookName = "三体", favorite = "英语", downloadUrl = "[WebDav]/Apps/Books/三体.epub" },
+        { filename = "精排/活着.epub", bookName = "活着", favorite = "精排" },
+        { filename = "英语/Dune.epub", bookName = "Dune", favorite = "外国文学" },
+        { filename = "bl/Old Man.epub", bookName = "Old Man" },
+        { filename = "123.epub", bookName = "123" },
+    })
+    local c = Client.new({ webdav_url = "https://dav.example", path = L })
+    c.dav = dav
+    Assert.is_true(refresh(c))
+    -- Kindle 上已经下载过三体，带 KOReader 的 .sdr
+    writeAt(L .. "/三体.epub", "a")
+    Paths.ensureDir(L .. "/三体.sdr")
+    books["webdav://三体.epub"].path = L .. "/三体.epub"
+
+    -- plan：只出清单
+    writeAt(Root .. "/autosort-reorganize", "plan\n")
+    Assert.is_true(refresh(c))
+    Stubs.flush()
+    Assert.is_nil(readFile(Root .. "/autosort-reorganize"), "跑完删标记")
+    local log = readFile(Root .. "/autosort-reorganize.log")
+    Assert.is_true(log:find("三体.epub  →  中文/三体.epub", 1, true) ~= nil, log)
+    Assert.is_true(log:find("精排/活着.epub  →  中文/活着.epub", 1, true) ~= nil, log)
+    Assert.is_true(log:find("bl/Old Man.epub  →  英语/Old Man.epub", 1, true) ~= nil, log)
+    Assert.is_true(log:find("跳过  123.epub", 1, true) ~= nil, "判断不出的跳过")
+    Assert.is_true(log:find("英语/Dune.epub", 1, true) == nil, "已在目标文件夹的不动")
+    Assert.not_nil(dav.files[ROOT .. "/三体.epub"], "plan 不动文件")
+
+    -- apply
+    writeAt(Root .. "/autosort-reorganize", "apply")
+    Assert.is_true(refresh(c))
+    Stubs.flush()
+    Assert.is_nil(readFile(Root .. "/autosort-reorganize"))
+    Assert.eq(dav.files[ROOT .. "/中文/三体.epub"].data, "a", "NAS 上挪了")
+    Assert.is_nil(dav.files[ROOT .. "/三体.epub"])
+    Assert.eq(dav.files[ROOT .. "/中文/活着.epub"].data, "b")
+    Assert.eq(dav.files[ROOT .. "/英语/Old Man.epub"].data, "d")
+    Assert.eq(dav.files[ROOT .. "/123.epub"].data, "e", "判断不出的不动")
+    local e = remoteEntries(dav)
+    Assert.not_nil(e["中文/三体.epub"], "书目改路径")
+    Assert.is_nil(e["三体.epub"])
+    Assert.eq(e["中文/三体.epub"].downloadUrl, "[WebDav]/Apps/Books/中文/三体.epub")
+    Assert.eq(e["中文/三体.epub"].favorite, "科幻奇幻", "清单外的旧分类「英语」由 AI 重分")
+    Assert.eq(e["中文/活着.epub"].favorite, "", "AI 分不出：清单外的旧分类清空")
+    Assert.eq(e["英语/Dune.epub"].favorite, "外国文学", "清单里的分类不动")
+    Assert.eq(readFile(L .. "/中文/三体.epub"), "a", "Kindle 本地副本跟着挪")
+    Assert.eq(require("libs/libkoreader-lfs").attributes(L .. "/中文/三体.sdr", "mode"), "directory", ".sdr 跟着挪")
+    Assert.is_nil(books["webdav://三体.epub"], "旧身份没了")
+    Assert.eq(books["webdav://中文/三体.epub"].path, L .. "/中文/三体.epub", "新身份带本地路径")
+    log = readFile(Root .. "/autosort-reorganize.log")
+    Assert.is_true(log:find("挪好 3 本，失败 0 本", 1, true) ~= nil, log)
+
+    -- 再刷新一次：书架稳定，不会把旧路径的书传回来
+    Assert.is_true(refresh(c))
+    Assert.is_nil(dav.files[ROOT .. "/三体.epub"], "旧路径没被传回")
+    Assert.is_nil(remoteEntries(dav)["三体.epub"])
+
+    os.remove(Root .. "/autosort.json")
+    os.remove(Root .. "/autosort-reorganize.log")
+    package.loaded["ai"] = nil
+    package.loaded["ui/network/manager"] = net_module
+    books = {}
+end

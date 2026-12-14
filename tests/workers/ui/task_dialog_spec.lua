@@ -291,4 +291,19 @@ Assert.is_true(texts(passive_dialog):find("缓存：测试系列|第 2 卷 1/3|�
 passive_dialog:onCloseWidget()
 Themed.made = {}
 
+-- [Julia patch] background：标了 background 的任务只入队、提示一下，不弹前台进度窗。
+do
+    local shown_before = #Kit.shown
+    local toasts_before = #Themed.all("toast")
+    local bg = spec("bg", true)
+    bg.background = true
+    TaskDialog.start(bg)
+    flush()
+    Assert.eq(#Kit.shown, shown_before, "后台缓存不弹进度窗")
+    Assert.eq(#Themed.all("toast"), toasts_before + 1, "只提示一次已在后台")
+    Assert.not_nil(runs["bg"], "任务照样在跑")
+    runs["bg"].done({ ok = true })
+    flush()
+end
+
 return true
